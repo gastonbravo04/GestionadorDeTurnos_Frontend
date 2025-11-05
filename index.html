@@ -12,7 +12,7 @@
 </head>
 <body>
 <header class="app-header">
-        <h1>Gestionador de Turnos</h1>
+    <h1>Gestionador de Turnos <span id="api-base" style="font-size:12px;margin-left:12px;color:#cfe3f5"></span></h1>
 </header>
 
     <div class="layout">
@@ -32,10 +32,29 @@
             </main>
     </div>
 
-<script src="src/api.js"></script>
+<!-- small inline config: allow overriding API base via ?api= URL param or localStorage -->
+<script>
+    (function(){
+        try {
+            const params = new URLSearchParams(location.search);
+            const api = params.get('api');
+            if (api) window.__API_BASE__ = api.replace(/\/$/, '');
+            const stored = localStorage.getItem('gt_api_base');
+            if (stored) window.__API_BASE__ = stored;
+            // helper to set API base from console: setApiBase('http://localhost:5000')
+            window.setApiBase = function(url){ if (!url) return; window.__API_BASE__ = url.replace(/\/$/, ''); localStorage.setItem('gt_api_base', window.__API_BASE__); try{ document.getElementById('api-base').textContent = window.__API_BASE__; }catch(e){} };
+            // show api base in header if element exists
+            window.addEventListener('load', () => {
+                try { const el = document.getElementById('api-base'); if (el) el.textContent = window.__API_BASE__ || (location.origin); } catch(e) {}
+            });
+        } catch(e) { console.warn('API base config init failed', e); }
+    })();
+</script>
+
+<script src="src/api.js?v=2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="src/home.js"></script>
     <script src="src/ui.js"></script>
-<script src="src/app.js"></script>
+<script src="src/app.js?v=2"></script>
 </body>
 </html>

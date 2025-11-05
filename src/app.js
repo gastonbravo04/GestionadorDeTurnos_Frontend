@@ -81,7 +81,7 @@ async function renderPacientes() {
                       <td>
                         <button data-action="view" data-id="${p.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
                         <button data-action="edit" data-id="${p.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button data-action="delete" data-id="${p.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                        <button data-action="delete" data-id="${p.id}" title="Eliminar">Eliminar</button>
                       </td>
                     </tr>
                   `).join('')}
@@ -97,13 +97,96 @@ async function renderPacientes() {
             </div>
             <div class="detail-panel" style="margin-top:12px">
               <div class="section-title">Acciones rápidas</div>
-              <button id="open-import" class="btn secondary" style="display:block;margin-bottom:8px">Importar desde CSV</button>
               <div class="small-muted">También podés crear un paciente nuevo desde el botón "Nuevo paciente".</div>
             </div>
           </aside>
         </div>
       </section>
     `;
+
+    // attach delete handler for the agenda detail (button added above)
+    try {
+      const delBtn = document.getElementById('delete-agenda-btn');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          agendaDeleteConfirm(agenda.id);
+        });
+      }
+    } catch (e) { console.error('Error attaching delete handler for agenda:', e); }
+
+    // --- Reserve button: open modal to create a turno for this agenda ---
+    try {
+      const asideEl = app.querySelector('aside');
+      if (asideEl) {
+        const reserveDiv = document.createElement('div');
+        reserveDiv.className = 'detail-panel';
+        reserveDiv.innerHTML = `
+          <div class="section-title">Reservar turno</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button id="btn-reservar-turno" class="btn">Reservar turno</button>
+          </div>
+        `;
+        asideEl.appendChild(reserveDiv);
+
+        document.getElementById('btn-reservar-turno').addEventListener('click', async () => {
+          // fetch pacientes to populate select
+          let pacientes = [];
+          try { pacientes = await API.listPacientes(); } catch (e) { pacientes = []; }
+          const patientOptions = pacientes.map(p => `<option value="${p.id}">${p.id} — ${p.nombre ?? '(sin nombre)'}</option>`).join('');
+          const content = `
+            <form id="reserve-form">
+              <label class="form-label">Paciente</label>
+              <select name="paciente_id" required>
+                <option value="">-- seleccionar --</option>
+                ${patientOptions}
+              </select>
+              <label class="form-label">Fecha</label>
+              <input name="fecha" type="date" value="${agenda.fecha}" required>
+              <label class="form-label">Hora (HH:MM)</label>
+              <input name="hora" placeholder="09:30" required>
+              <label class="form-label">Nota</label>
+              <input name="nota">
+            </form>
+          `;
+
+          window.UI.openModal({
+            title: 'Reservar turno',
+            content,
+            submitText: 'Reservar',
+            onSubmit: async (container, close) => {
+              if (!window.UI.validateForm(container)) return;
+              const fd = new FormData(container.querySelector('form'));
+              const payload = Object.fromEntries(fd.entries());
+              payload.agenda_id = String(agenda.id);
+              payload.fecha = payload.fecha || agenda.fecha;
+              payload.estado = payload.estado || 'pendiente';
+
+              try {
+                // check conflicts locally (best-effort). Backend must enforce uniqueness.
+                const all = await API.listTurnos();
+                const conflict = (Array.isArray(all) ? all : []).find(t => String(t.agenda_id) === String(payload.agenda_id) && String((t.fecha || payload.fecha)) === String(payload.fecha) && String(t.hora) === String(payload.hora));
+                if (conflict) {
+                  window.UI.toast('Ya existe un turno en esa fecha/hora', 'error');
+                  return;
+                }
+                await API.createTurno(payload);
+                window.UI.toast('Turno reservado', 'info');
+                close();
+                routeTo('/turnos');
+              } catch (e) {
+                // handle backend conflict (409) if returned as Response
+                if (e && e.status === 409) {
+                  window.UI.toast('No se pudo reservar: el horario ya está ocupado', 'error');
+                } else {
+                  window.UI.toast('Error reservando turno. Revisá la consola.', 'error');
+                }
+                console.error(e);
+              }
+            }
+          });
+        });
+      }
+    } catch (e) { console.error('Error añadiendo botón reservar:', e); }
 
     // Search/filter
     const tableBody = app.querySelector('#pacientes-table tbody');
@@ -122,7 +205,7 @@ async function renderPacientes() {
           <td>
             <button data-action="view" data-id="${p.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
             <button data-action="edit" data-id="${p.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-            <button data-action="delete" data-id="${p.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+            <button data-action="delete" data-id="${p.id}" title="Eliminar">Eliminar</button>
           </td>
         </tr>
       `).join('');
@@ -269,7 +352,13 @@ async function pacienteDeleteConfirm(id) {
   showLoading();
   try {
     await API.deletePaciente(id);
-    routeTo('/pacientes');
+    // if we're on pacientes view, re-render it to reflect deletion immediately
+    if ((location.hash || '').startsWith('#/pacientes')) {
+      window.UI && window.UI.toast && window.UI.toast('Paciente eliminado', 'info');
+      await renderPacientes();
+    } else {
+      routeTo('/pacientes');
+    }
   } catch (err) { showError(err); }
 }
 
@@ -309,7 +398,7 @@ async function renderAgendas() {
                       <td>${a.id ?? ''}</td>
                       <td>${a.fecha ?? ''}</td>
                       <td>${a.recepcionista_id ?? '-'}</td>
-                      <td><button data-action="view" data-id="${a.id}" title="Ver"><i class="fa-solid fa-eye"></i></button> <button data-action="delete" data-id="${a.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button></td>
+                      <td><button data-action="view" data-id="${a.id}" title="Ver">Ver</button> <button data-action="delete" data-id="${a.id}" title="Eliminar">Eliminar</button></td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -355,7 +444,7 @@ async function renderAgendas() {
           <td>${a.id ?? ''}</td>
           <td>${a.fecha ?? ''}</td>
           <td>${a.recepcionista_id ?? '-'}</td>
-          <td><button data-action="view" data-id="${a.id}" title="Ver"><i class="fa-solid fa-eye"></i></button> <button data-action="delete" data-id="${a.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button></td>
+          <td><button data-action="view" data-id="${a.id}" title="Ver">Ver</button> <button data-action="delete" data-id="${a.id}" title="Eliminar">Eliminar</button></td>
         </tr>
       `).join('');
     });
@@ -410,7 +499,10 @@ async function renderAgendaDetail(id) {
       <section class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <h2>Agenda: ${agenda.fecha || ('ID ' + agenda.id)}</h2>
-          <div><a class="btn secondary" href="#/agendas">Volver</a></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="delete-agenda-btn" class="btn" style="background:#e53e3e;color:#fff;border:0;padding:8px 10px;border-radius:6px">Eliminar agenda</button>
+            <a class="btn secondary" href="#/agendas">Volver</a>
+          </div>
         </div>
         <div style="margin-top:12px;display:flex;gap:12px">
           <div style="flex:1">
@@ -438,7 +530,12 @@ async function agendaDeleteConfirm(id) {
   showLoading();
   try {
     await API.deleteAgenda(id);
-    routeTo('/agendas');
+    if ((location.hash || '').startsWith('#/agendas')) {
+      window.UI && window.UI.toast && window.UI.toast('Agenda eliminada', 'info');
+      await renderAgendas();
+    } else {
+      routeTo('/agendas');
+    }
   } catch (err) { showError(err); }
 }
 
@@ -489,7 +586,7 @@ async function renderTurnos() {
                       <td>
                         <button data-action="view" data-id="${t.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
                         <button data-action="edit" data-id="${t.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button data-action="delete" data-id="${t.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                        <button data-action="delete" data-id="${t.id}" title="Eliminar">Eliminar</button>
                       </td>
                     </tr>
                   `).join('')}
@@ -531,7 +628,7 @@ async function renderTurnos() {
         btn.addEventListener('click', async () => {
           if (action === 'delete') {
             if (!confirm('Eliminar turno?')) return;
-            try { await API.deleteTurno(id); routeTo('/turnos'); } catch (e) { showError(e); }
+            try { await API.deleteTurno(id); window.UI && window.UI.toast && window.UI.toast('Turno eliminado', 'info'); await renderTurnos(); } catch (e) { showError(e); }
           }
           if (action === 'edit') {
             alert('Editar turno no implementado en este demo.');
@@ -569,7 +666,7 @@ async function renderTurnos() {
           <td>
             <button data-action="view" data-id="${t.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
             <button data-action="edit" data-id="${t.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-            <button data-action="delete" data-id="${t.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+            <button data-action="delete" data-id="${t.id}" title="Eliminar">Eliminar</button>
           </td>
         </tr>
       `).join('');
@@ -656,7 +753,7 @@ async function renderRecepcionistas() {
                       <td>
                         <button data-action="view" data-id="${r.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
                         <button data-action="edit" data-id="${r.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button data-action="delete" data-id="${r.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                        <button data-action="delete" data-id="${r.id}" title="Eliminar">Eliminar</button>
                       </td>
                     </tr>
                   `).join('')}
@@ -693,7 +790,7 @@ async function renderRecepcionistas() {
         btn.addEventListener('click', async () => {
           if (action === 'delete') {
             if (!confirm('Eliminar recepcionista?')) return;
-            try { await API.deleteRecepcionista(id); routeTo('/recepcionistas'); } catch (e) { showError(e); }
+            try { await API.deleteRecepcionista(id); window.UI && window.UI.toast && window.UI.toast('Recepcionista eliminado', 'info'); await renderRecepcionistas(); } catch (e) { showError(e); }
           }
           if (action === 'edit') { alert('Editar recepcionista no implementado aquí.'); }
           if (action === 'view') {
@@ -720,7 +817,7 @@ async function renderRecepcionistas() {
           <td>
             <button data-action="view" data-id="${r.id}" title="Ver"><i class="fa-solid fa-eye"></i></button>
             <button data-action="edit" data-id="${r.id}" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
-            <button data-action="delete" data-id="${r.id}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+            <button data-action="delete" data-id="${r.id}" title="Eliminar">Eliminar</button>
           </td>
         </tr>
       `).join('');

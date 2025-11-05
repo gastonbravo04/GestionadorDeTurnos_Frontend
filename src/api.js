@@ -224,8 +224,16 @@ const API = (function () {
   }
 
   async function deleteRecepcionista(id) {
-  const res = await fetch(`${apiBase}/recepcionistas/${id}`, { method: 'DELETE' });
-    return handleResponse(res);
+  try {
+    const res = await fetch(`${apiBase}/recepcionistas/${id}`, { method: 'DELETE' });
+    return await handleResponse(res);
+  } catch (e) {
+    // fallback to local
+    const items = _readLocal('recepcionistas');
+    const rest = items.filter(x => String(x.id) !== String(id));
+    _writeLocal('recepcionistas', rest);
+    return { message: 'deleted (local)', id };
+  }
   }
 
   return {
