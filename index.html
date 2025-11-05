@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Gestionador de Turnos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-p6O6Qm0mYd9XGzV9KXq3sQYBZt6kz9QeWv3R9q6k9KqV3M5p6s9y1FQm0mYd9XGzV9KXq3sQYBZt6kz9QeWv3Rg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<header class="app-header">
+        <h1>Gestionador de Turnos</h1>
+</header>
+
+    <div class="layout">
+            <aside class="app-sidebar">
+                <div class="sidebar-brand">Gestionador</div>
+                <nav class="sidebar-nav">
+                    <a href="#/">Escritorio</a>
+                    <a href="#/turnos">Turnos</a>
+                    <a href="#/pacientes">Pacientes</a>
+                    <a href="#/agendas">Agendas</a>
+                    <a href="#/recepcionistas">Recepcionistas</a>
+                </nav>
+            </aside>
+
+            <main id="app" class="app-main">
+                <!-- SPA content injected here -->
+            </main>
+    </div>
+
+<script src="src/api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="src/home.js"></script>
+    <script src="src/ui.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
